@@ -1,0 +1,40 @@
+name: Release package
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    env:
+      PACKAGE_NAME: worksheet
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare release asset
+        run: |
+          set -euo pipefail
+          if [[ ! -d dev ]]; then
+            echo "dev/ not found" >&2
+            exit 1
+          fi
+          version="${GITHUB_REF_NAME#v}"
+          workdir="$(mktemp -d)"
+          cp -R dev "$workdir/package"
+          sed -i "s/^version = .*/version = \"${version}\"/" "$workdir/package/typst.toml"
+          asset="${PACKAGE_NAME}-${version}.tar.gz"
+          tar -czf "$asset" -C "$workdir/package" .
+          echo "ASSET_NAME=$asset" >> "$GITHUB_ENV"
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ASSET_NAME }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          draft: true
